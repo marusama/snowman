@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { ENEMY, TILE } from '../config';
+import { addGlow } from '../scenery/glow';
 
 /** На каком расстоянии за краем экрана уголёк просыпается, px. */
 const WAKE_MARGIN = TILE * 2;
@@ -21,6 +22,8 @@ export class Coal extends Phaser.Physics.Arcade.Sprite {
    * с ним начинается одинаково, а не зависит от того, сколько игрок шёл до него.
    */
   private awake = false;
+  /** Свечение жара. Нужно и для красоты, и чтобы тёмный уголёк был заметен на фоне леса. */
+  private readonly glow: Phaser.GameObjects.Image;
 
   constructor(
     scene: Phaser.Scene,
@@ -35,6 +38,18 @@ export class Coal extends Phaser.Physics.Arcade.Sprite {
     this.setOrigin(0.5, 1);
     this.body.setSize(22, 22).setOffset(5, 10);
     this.play('coal-walk');
+
+    this.glow = addGlow(scene, x, y - 12, { tint: 0xff7a1a, scale: 1.8 });
+  }
+
+  protected preUpdate(time: number, delta: number): void {
+    super.preUpdate(time, delta);
+    this.glow.setPosition(this.x, this.y - 12);
+  }
+
+  destroy(fromScene?: boolean): void {
+    this.glow.destroy();
+    super.destroy(fromScene);
   }
 
   get isAlive(): boolean {
@@ -82,6 +97,7 @@ export class Coal extends Phaser.Physics.Arcade.Sprite {
     this.alive = false;
     this.body.enable = false;
     this.stop();
+    this.glow.setVisible(false);
     this.setTint(0x7a7f8c);
     this.scene.tweens.add({
       targets: this,

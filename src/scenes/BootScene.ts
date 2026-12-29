@@ -13,6 +13,7 @@ import {
   SNOWMAN_WITH_BUCKET,
   TILESET,
 } from '../art/placeholders';
+import { createSceneryTextures } from '../art/scenery';
 
 /**
  * Готовит текстуры и анимации до старта игры. Сейчас это временная графика из кода;
@@ -35,6 +36,10 @@ export class BootScene extends Phaser.Scene {
     createPixelTexture(this, 'coal', COAL);
     createPixelTexture(this, 'campfire', CAMPFIRE);
     createPixelTexture(this, 'lantern', LANTERN);
+
+    // Декорации рисуются кодом; точки лампочек на ёлке понадобятся при расстановке.
+    const scenery = createSceneryTextures(this);
+    this.registry.set('bigTreeBulbs', scenery.bigTreeBulbs);
 
     this.anims.create({
       key: 'coal-walk',

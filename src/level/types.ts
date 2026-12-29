@@ -15,6 +15,15 @@ export interface LevelEntity {
   tileY: number;
 }
 
+export type DecorKind = 'fir' | 'tree' | 'gift' | 'post';
+
+/** Украшение: стоит в клетке, как объект, но ни с чем не взаимодействует. */
+export interface LevelDecor {
+  kind: DecorKind;
+  tileX: number;
+  tileY: number;
+}
+
 /** Подпись прямо в мире: подсказка игроку или пометка на тестовой площадке. */
 export interface LevelLabel {
   tileX: number;
@@ -36,6 +45,7 @@ export interface LevelData {
   checkpoints: Checkpoint[];
   labels: LevelLabel[];
   entities: LevelEntity[];
+  decor: LevelDecor[];
   /** Тестовая площадка: жизни не тратятся, показаны отладочные подсказки. */
   isTest: boolean;
 }

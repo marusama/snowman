@@ -1,11 +1,27 @@
 import type { LevelChunk } from './mainLevelMap';
-import { Tile, type Checkpoint, type EntityKind, type LevelData, type LevelEntity, type LevelLabel } from './types';
+import {
+  Tile,
+  type Checkpoint,
+  type DecorKind,
+  type EntityKind,
+  type LevelData,
+  type LevelDecor,
+  type LevelEntity,
+  type LevelLabel,
+} from './types';
 
 const ENTITY_BY_CHAR: Record<string, EntityKind> = {
   c: 'coal',
   f: 'campfire',
   u: 'bucket',
   S: 'santa',
+};
+
+const DECOR_BY_CHAR: Record<string, DecorKind> = {
+  t: 'fir',
+  T: 'tree',
+  g: 'gift',
+  '!': 'post',
 };
 
 /** Сколько нижних рядов занимает земля: от неё отсчитывается высота подписей. */
@@ -44,6 +60,7 @@ export function buildAsciiLevel(chunks: LevelChunk[], height: number): LevelData
   const width = rows[0].length;
   const tiles = Array.from({ length: height }, () => new Array<number>(width).fill(Tile.Empty));
   const entities: LevelEntity[] = [];
+  const decor: LevelDecor[] = [];
   const checkpoints: Checkpoint[] = [];
   let start: Checkpoint | undefined;
 
@@ -62,6 +79,8 @@ export function buildAsciiLevel(chunks: LevelChunk[], height: number): LevelData
         checkpoints.push({ tileX: x, tileY: y, name: chunkNameByColumn[x] });
       } else if (char in ENTITY_BY_CHAR) {
         entities.push({ kind: ENTITY_BY_CHAR[char], tileX: x, tileY: y });
+      } else if (char in DECOR_BY_CHAR) {
+        decor.push({ kind: DECOR_BY_CHAR[char], tileX: x, tileY: y });
       } else {
         throw new Error(`Кусок «${chunkNameByColumn[x]}»: неизвестный символ «${char}»`);
       }
@@ -71,5 +90,5 @@ export function buildAsciiLevel(chunks: LevelChunk[], height: number): LevelData
   if (!start) throw new Error('На уровне нет старта (символ P)');
   checkpoints.sort((a, b) => a.tileX - b.tileX);
 
-  return { tiles, width, height, checkpoints: [start, ...checkpoints], labels, entities, isTest: false };
+  return { tiles, width, height, checkpoints: [start, ...checkpoints], labels, entities, decor, isTest: false };
 }

@@ -7,6 +7,10 @@ import { Snowman, SnowmanEvent } from '../entities/Snowman';
 import { buildMainLevel } from '../level/mainLevel';
 import { buildTestLevel } from '../level/testLevel';
 import type { LevelData, LevelEntity } from '../level/types';
+import type { Point } from '../art/scenery';
+import { Backdrop } from '../scenery/Backdrop';
+import { Decor } from '../scenery/Decor';
+import { addGlow } from '../scenery/glow';
 
 /** То, что переживает перезапуск сцены после гибели героя. */
 interface RunState {
@@ -52,6 +56,8 @@ export class GameScene extends Phaser.Scene {
   private snowPuff!: Phaser.GameObjects.Particles.ParticleEmitter;
   private smokePuff!: Phaser.GameObjects.Particles.ParticleEmitter;
   private statusText!: Phaser.GameObjects.Text;
+  private backdrop!: Backdrop;
+  private decor!: Decor;
   /** Игра остановлена: письмо доставлено или жизни кончились. */
   private finished = false;
 
@@ -72,6 +78,9 @@ export class GameScene extends Phaser.Scene {
     const widthPx = this.level.width * TILE;
     const heightPx = this.level.height * TILE;
 
+    this.backdrop = new Backdrop(this);
+    this.decor = new Decor(this, this.level, this.registry.get('bigTreeBulbs') as Point[]);
+
     const map = this.make.tilemap({ data: this.level.tiles, tileWidth: TILE, tileHeight: TILE });
     const tileset = map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
     this.ground = map.createLayer(0, tileset, 0, 0)!;
@@ -81,7 +90,9 @@ export class GameScene extends Phaser.Scene {
       this.add.text(label.tileX * TILE, label.tileY * TILE, label.text, {
         fontFamily: 'monospace',
         fontSize: '18px',
-        color: '#9fb7d9',
+        color: '#f1f7ff',
+        stroke: '#1c2f6b',
+        strokeThickness: 4,
       });
     }
 
@@ -116,6 +127,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    this.backdrop.update(this.cameras.main);
+    this.decor.update(this.cameras.main);
     this.player.tick(delta);
     this.updateCoals();
 
@@ -168,9 +181,16 @@ export class GameScene extends Phaser.Scene {
 
     const lantern = this.lanterns[index];
     if (lantern && lantern.frame.name !== '1') {
-      lantern.setFrame(1);
+      this.lightLantern(lantern);
       this.snowPuff.explode(10, lantern.x, lantern.y - 40);
     }
+  }
+
+  /** Зажигает фонарь: меняет кадр и добавляет тёплое свечение вокруг лампы. */
+  private lightLantern(lantern: Phaser.GameObjects.Sprite): void {
+    lantern.setFrame(1);
+    const glow = addGlow(this, lantern.x, lantern.y - 38, { tint: 0xffd166, scale: 0.9, alpha: 0.6, large: true });
+    this.tweens.add({ targets: glow, alpha: 0.9, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   private createLanterns(): void {
@@ -180,8 +200,9 @@ export class GameScene extends Phaser.Scene {
     this.level.checkpoints.forEach((checkpoint, i) => {
       if (i === 0) return;
       const { x, y } = this.standPoint(checkpoint.tileX, checkpoint.tileY);
-      const lit = i <= this.run.checkpoint;
-      this.lanterns[i] = this.add.sprite(x, y, 'lantern', lit ? 1 : 0).setOrigin(0.5, 1);
+      const lantern = this.add.sprite(x, y, 'lantern', 0).setOrigin(0.5, 1);
+      this.lanterns[i] = lantern;
+      if (i <= this.run.checkpoint) this.lightLantern(lantern);
     });
   }
 

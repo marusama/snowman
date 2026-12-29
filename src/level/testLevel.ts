@@ -110,5 +110,5 @@ export function buildTestLevel(): LevelData {
   label(196, 9, 'Санта ждёт письмо');
   entity('santa', 200);
 
-  return { tiles, width: WIDTH, height: HEIGHT, checkpoints, labels, entities, isTest: true };
+  return { tiles, width: WIDTH, height: HEIGHT, checkpoints, labels, entities, decor: [], isTest: true };
 }

@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { addGlow } from '../scenery/glow';
 
 /**
  * Костёр — неподвижная опасность. Его нельзя погасить, только перепрыгнуть;
@@ -34,6 +35,10 @@ export class Campfire extends Phaser.Physics.Arcade.Sprite {
     this.snowballTarget = scene.add.zone(x, y - 15, 24, 30);
     scene.physics.add.existing(this.snowballTarget, true);
     this.snowballTarget.setData('campfire', this);
+
+    // Тёплое мерцающее свечение вокруг огня.
+    const glow = addGlow(scene, x, y - 12, { tint: 0xff9a3c, alpha: 0.5, large: true });
+    scene.tweens.add({ targets: glow, alpha: 0.8, scale: 1.12, duration: 220, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     // Искры над огнём.
     this.sparks = scene.add.particles(x, y - 18, 'pixel', {
