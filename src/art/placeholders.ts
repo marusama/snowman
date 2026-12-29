@@ -267,41 +267,60 @@ export const LANTERN: PixelSprite[] = [
   },
 ];
 
-/** Санта стоит на финише и смотрит влево, навстречу герою. */
+/**
+ * Санта стоит на финише и смотрит влево, навстречу герою. Он в полтора раза
+ * крупнее снеговика: 24×36 против 16×24.
+ */
 export const SANTA: PixelSprite = {
   palette: {
     R: 0xd62839, // шуба
+    D: 0x9d1c2b, // тень на шубе
     W: 0xffffff, // мех и борода
-    S: 0xf2c6a0, // лицо и руки
+    C: 0xcfe3f5, // тень на меху
+    S: 0xf2c6a0, // лицо
+    N: 0xe89a8a, // нос и щека
     K: 0x1b1b1b, // глаза и сапоги
     B: 0x2b2330, // ремень
     Y: 0xfcbf49, // пряжка
+    M: 0x1f7257, // рукавицы
   },
   rows: [
-    '..........WW....',
-    '.....RRRRRWW....',
-    '....RRRRRRR.....',
-    '...RRRRRRRRR....',
-    '...WWWWWWWWW....',
-    '...SSSSSSSSS....',
-    '...SKSSSKSSS....',
-    '..SSSSSSSSSS....',
-    '...WWWWWWWWW....',
-    '...WWWWWWWWW....',
-    '..RRWWWWWWWRR...',
-    '.RRRRWWWWWRRRR..',
-    '.RRRRRWWWRRRRR..',
-    '.RRRRRRRRRRRRR..',
-    'WWRRRRRRRRRRRWW.',
-    'SSBBBBBYYBBBBSS.',
-    '..RRRRRRRRRRR...',
-    '..RRRRRRRRRRR...',
-    '..WWWWWWWWWWW...',
-    '...RRRR.RRRR....',
-    '...RRRR.RRRR....',
-    '...RRRR.RRRR....',
-    '..KKKKK.KKKKK...',
-    '..KKKKK.KKKKK...',
+    '................WWW.....',
+    '...............WWWWW....',
+    '.........RRRRRRRWWWW....',
+    '.......RRRRRRRRRRWW.....',
+    '......RRRRRRRRRRRD......',
+    '.....RRRRRRRRRRRRD......',
+    '.....RRRRRRRRRRRDD......',
+    '....WWWWWWWWWWWWWWW.....',
+    '....WWWWWWWWWWWWWCC.....',
+    '.....SSSSSSSSSSSSW......',
+    '.....SSKSSSSKSSSSW......',
+    '.....SSKSSSSKSSSSW......',
+    '...NNSSSSSSSSSSSSW......',
+    '...NNNSSSSSSNNSSWW......',
+    '....WWWWWWWWWWWWWW......',
+    '...WWWWWWSSWWWWWWWW.....',
+    '...WWWWWWWWWWWWWWWW.....',
+    '..RRWWWWWWWWWWWWWWRR....',
+    '.RRRRWWWWWWWWWWWWRRRR...',
+    '.RRRRRWWWWWWWWWWRRRRD...',
+    'RRRRRRRWWWWWWWWRRRRRD...',
+    'RRRRRRRRWWWWWWRRRRRRDD..',
+    'RRRRRRRRRRWWRRRRRRRRDD..',
+    'RRRRRRRRRRRRRRRRRRRRDD..',
+    'WWWRRRRRRRRRRRRRRRRWWW..',
+    'MMMBBBBBBBYYYBBBBBBMMM..',
+    'MMMBBBBBBBYBYBBBBBBMMM..',
+    '.MMBBBBBBBYYYBBBBBBMM...',
+    '...RRRRRRRRRRRRRRRD.....',
+    '...RRRRRRRRRRRRRRRD.....',
+    '..WWWWWWWWWWWWWWWWCC....',
+    '..WWWWWWWWWWWWWWWCCC....',
+    '....RRRRRR..RRRRRD......',
+    '....RRRRRR..RRRRRD......',
+    '..KKKKKKKK.KKKKKKKK.....',
+    '..KKKKKKKK.KKKKKKKK.....',
   ],
 };
 

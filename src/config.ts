@@ -63,3 +63,12 @@ export const SNOWBALL = {
   maxAlive: 3,
   lifetimeMs: 1500,
 } as const;
+
+export const AUDIO = {
+  /** Громкость фоновой музыки: намеренно тихая, чтобы не спорить со звуками игры. */
+  musicVolume: 0.04,
+  /** Громкость звуковых эффектов. */
+  sfxVolume: 0.5,
+  /** Темп музыки, четвертей в минуту. */
+  tempo: 150,
+} as const;

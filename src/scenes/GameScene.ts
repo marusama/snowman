@@ -8,6 +8,7 @@ import { buildMainLevel } from '../level/mainLevel';
 import { buildTestLevel } from '../level/testLevel';
 import type { LevelData, LevelEntity } from '../level/types';
 import type { Point } from '../art/scenery';
+import { audio } from '../audio/AudioEngine';
 import { Backdrop } from '../scenery/Backdrop';
 import { Decor } from '../scenery/Decor';
 import { addGlow } from '../scenery/glow';
@@ -27,6 +28,9 @@ interface RunState {
 }
 
 const HUD_DEPTH = 100;
+
+/** Нажатия, которые уже обработаны: см. `GameScene.onKeyDown`. */
+const handledKeyEvents = new WeakSet<KeyboardEvent>();
 
 /** Тестовая площадка открывается по адресу с параметром `?level=test`. */
 const USE_TEST_LEVEL = new URLSearchParams(window.location.search).get('level') === 'test';
@@ -56,6 +60,8 @@ export class GameScene extends Phaser.Scene {
   private snowPuff!: Phaser.GameObjects.Particles.ParticleEmitter;
   private smokePuff!: Phaser.GameObjects.Particles.ParticleEmitter;
   private statusText!: Phaser.GameObjects.Text;
+  /** Подсказка про клавиши звука; на тестовой площадке её нет. */
+  private audioText?: Phaser.GameObjects.Text;
   private backdrop!: Backdrop;
   private decor!: Decor;
   /** Игра остановлена: письмо доставлено или жизни кончились. */
@@ -70,6 +76,7 @@ export class GameScene extends Phaser.Scene {
     this.finished = false;
     this.santa = undefined;
     this.finishZone = undefined;
+    this.audioText = undefined;
     this.lanterns = [];
   }
 
@@ -181,6 +188,7 @@ export class GameScene extends Phaser.Scene {
 
     const lantern = this.lanterns[index];
     if (lantern && lantern.frame.name !== '1') {
+      audio.play('checkpoint');
       this.lightLantern(lantern);
       this.snowPuff.explode(10, lantern.x, lantern.y - 40);
     }
@@ -259,6 +267,7 @@ export class GameScene extends Phaser.Scene {
     physics.add.overlap(this.player, this.buckets, (_player, bucket) => {
       (bucket as Phaser.GameObjects.Image).destroy();
       this.player.giveBucket();
+      audio.play('pickup');
     });
 
     physics.add.overlap(this.snowballs, this.coals, (ball, coal) => {
@@ -300,6 +309,7 @@ export class GameScene extends Phaser.Scene {
   /** Из костра, в который попал снежок, выскакивают два уголька: влево и вправо. */
   private eruptCampfire(fire: Campfire): void {
     if (!fire.erupt()) return;
+    audio.play('erupt');
 
     this.smokePuff.explode(10, fire.x, fire.y - 16);
     for (const direction of [-1, 1]) {
@@ -313,6 +323,7 @@ export class GameScene extends Phaser.Scene {
   private extinguishCoal(coal: Coal): void {
     this.smokePuff.explode(8, coal.x, coal.y - 12);
     coal.extinguish();
+    audio.play('stomp');
   }
 
   // --- Снежки ---
@@ -320,12 +331,14 @@ export class GameScene extends Phaser.Scene {
   private throwSnowball(x: number, y: number, direction: number): void {
     if (this.snowballs.countActive() >= SNOWBALL.maxAlive) return;
     this.snowballs.add(new Snowball(this, x, y, direction));
+    audio.play('throw');
   }
 
   private burstSnowball(ball: Snowball): void {
     if (!ball.active) return;
     this.snowPuff.explode(6, ball.x, ball.y);
     ball.destroy();
+    audio.play('snowburst');
   }
 
   private createEffects(): void {
@@ -370,6 +383,7 @@ export class GameScene extends Phaser.Scene {
   /** Жизни кончились: попытка не удалась, уровень начинается заново. */
   private showGameOver(): void {
     this.finished = true;
+    audio.play('gameOver');
     this.showOverlay([
       'Снеговик растаял…',
       '',
@@ -398,7 +412,8 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({
       targets: letter,
       x: this.santa.x,
-      y: this.santa.y - 20,
+      // Письмо прилетает Санте в руки.
+      y: this.santa.y - 30,
       duration: 700,
       ease: 'Sine.easeInOut',
       onComplete: () => {
@@ -409,6 +424,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showWinScreen(): void {
+    audio.play('win');
     const result = this.level.isTest
       ? `Время: ${formatTime(this.run.elapsedMs)}   Растаял раз: ${this.run.deaths}`
       : `Попытка: ${this.run.attempt}   Время: ${formatTime(this.run.elapsedMs)}`;
@@ -481,6 +497,12 @@ export class GameScene extends Phaser.Scene {
       this.statusText = this.add.text(GAME_WIDTH - 12, GAME_HEIGHT - 12, '', style).setOrigin(1, 1);
     } else {
       this.statusText = this.add.text(12, 10, '', style);
+      this.audioText = this.add
+        .text(GAME_WIDTH - 12, 10, '', { ...style, fontSize: '13px' })
+        .setOrigin(1, 0)
+        .setScrollFactor(0)
+        .setDepth(HUD_DEPTH);
+      this.updateAudioHint();
     }
 
     this.statusText.setScrollFactor(0).setDepth(HUD_DEPTH);
@@ -501,11 +523,36 @@ export class GameScene extends Phaser.Scene {
     if (this.statusText.text !== status) this.statusText.setText(status);
   }
 
+  private updateAudioHint(): void {
+    const state = (on: boolean) => (on ? 'вкл' : 'выкл');
+    this.audioText?.setText(`M — музыка: ${state(audio.musicOn)} · N — звуки: ${state(audio.soundOn)}`);
+  }
+
+  /**
+   * Подписка на нажатие клавиши-команды. Движок может доставить одно и то же нажатие
+   * повторно, если в том же кадре пришло ещё одно событие клавиатуры (например,
+   * автоповтор зажатой стрелки), — такие повторы и удержание клавиши отсекаются.
+   */
+  private onKeyDown(key: string, handler: () => void): void {
+    this.input.keyboard!.on(`keydown-${key}`, (event: KeyboardEvent) => {
+      if (event.repeat || handledKeyEvents.has(event)) return;
+      handledKeyEvents.add(event);
+      handler();
+    });
+  }
+
   private bindKeys(): void {
-    const keyboard = this.input.keyboard!;
+    this.onKeyDown('M', () => {
+      audio.toggleMusic();
+      this.updateAudioHint();
+    });
+    this.onKeyDown('N', () => {
+      audio.toggleSound();
+      this.updateAudioHint();
+    });
 
     // R — начать уровень с самого начала. Незаконченная попытка идёт в счёт.
-    keyboard.on('keydown-R', () => {
+    this.onKeyDown('R', () => {
       const won = this.finished && this.run.livesLeft > 0;
       this.scene.restart({ attempt: won ? 1 : this.run.attempt + 1 } satisfies Partial<RunState>);
     });
@@ -516,7 +563,7 @@ export class GameScene extends Phaser.Scene {
     // Цифры переносят к контрольной точке.
     const digits = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'];
     this.level.checkpoints.forEach((_, i) => {
-      keyboard.on(`keydown-${digits[i]}`, () => {
+      this.onKeyDown(digits[i], () => {
         if (this.finished || this.player.isDead) return;
         const spawn = this.spawnPoint(i);
         this.player.respawn(spawn.x, spawn.y);
@@ -525,7 +572,7 @@ export class GameScene extends Phaser.Scene {
       });
     });
 
-    keyboard.on('keydown-H', () => {
+    this.onKeyDown('H', () => {
       const world = this.physics.world;
       if (!world.debugGraphic) {
         world.createDebugGraphic();

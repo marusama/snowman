@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { audio } from './audio/AudioEngine';
 import { GAME_HEIGHT, GAME_WIDTH, GRAVITY } from './config';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
@@ -21,7 +22,7 @@ const game = new Phaser.Game({
   scene: [BootScene, GameScene],
 });
 
-// В режиме разработки игра доступна из консоли браузера.
+// В режиме разработки игра и звук доступны из консоли браузера.
 if (import.meta.env.DEV) {
-  (window as unknown as { __game: Phaser.Game }).__game = game;
+  Object.assign(window, { __game: game, __audio: audio });
 }

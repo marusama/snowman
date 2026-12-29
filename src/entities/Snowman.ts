@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { audio } from '../audio/AudioEngine';
 import { ENEMY, PLAYER, SNOWBALL } from '../config';
 
 type Key = Phaser.Input.Keyboard.Key;
@@ -111,6 +112,7 @@ export class Snowman extends Phaser.Physics.Arcade.Sprite {
     if (this.dead) return;
     this.dead = true;
     this.body.enable = false;
+    audio.play(cause === 'fall' ? 'fall' : 'melt');
 
     if (cause === 'fall') {
       this.scene.time.delayedCall(350, () => this.emit(SnowmanEvent.Died));
@@ -172,6 +174,7 @@ export class Snowman extends Phaser.Physics.Arcade.Sprite {
 
     if (this.bufferLeft > 0 && this.coyoteLeft > 0) {
       body.velocity.y = -PLAYER.jumpSpeed;
+      audio.play('jump');
       this.bufferLeft = 0;
       this.coyoteLeft = 0;
       this.rising = true;

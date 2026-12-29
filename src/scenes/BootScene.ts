@@ -14,6 +14,7 @@ import {
   TILESET,
 } from '../art/placeholders';
 import { createSceneryTextures } from '../art/scenery';
+import { audio } from '../audio/AudioEngine';
 
 /**
  * Готовит текстуры и анимации до старта игры. Сейчас это временная графика из кода;
@@ -53,6 +54,8 @@ export class BootScene extends Phaser.Scene {
       frameRate: 9,
       repeat: -1,
     });
+
+    audio.init(this.sound);
 
     this.scene.start('Game');
   }
