@@ -1,14 +1,55 @@
 import * as Phaser from 'phaser';
-import { GAME_WIDTH, GRAVITY, PLAYER, TILE } from '../config';
-import { Snowman } from '../entities/Snowman';
-import { buildTestLevel, type LevelData } from '../level/testLevel';
+import { GAME_HEIGHT, GAME_WIDTH, GRAVITY, PLAYER, SNOWBALL, TILE } from '../config';
+import { Campfire } from '../entities/Campfire';
+import { Coal } from '../entities/Coal';
+import { Snowball } from '../entities/Snowball';
+import { Snowman, SnowmanEvent } from '../entities/Snowman';
+import { buildTestLevel, type LevelData, type LevelEntity } from '../level/testLevel';
+
+/** То, что переживает перезапуск сцены после гибели героя. */
+interface RunState {
+  /** Участок, с начала которого герой появится снова. */
+  checkpoint: number;
+  /** Было ли у героя ведро, когда он дошёл до этого участка. */
+  hasBucket: boolean;
+  elapsedMs: number;
+  deaths: number;
+}
+
+const HUD_DEPTH = 100;
+
+function formatTime(ms: number): string {
+  const totalSeconds = Math.floor(ms / 1000);
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  return `${Math.floor(totalSeconds / 60)}:${seconds}`;
+}
 
 export class GameScene extends Phaser.Scene {
+  private run!: RunState;
   private level!: LevelData;
+  private ground!: Phaser.Tilemaps.TilemapLayer;
   private player!: Snowman;
+  private coals!: Phaser.GameObjects.Group;
+  private campfires!: Phaser.GameObjects.Group;
+  private buckets!: Phaser.GameObjects.Group;
+  private snowballs!: Phaser.GameObjects.Group;
+  private santa?: Phaser.GameObjects.Image;
+  /** Зона перед Сантой: войдя в неё, герой отдаёт письмо. */
+  private finishZone?: Phaser.GameObjects.Zone;
+  private snowPuff!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private smokePuff!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private statusText!: Phaser.GameObjects.Text;
+  private finished = false;
 
   constructor() {
     super('Game');
+  }
+
+  init(data: Partial<RunState>): void {
+    this.run = { checkpoint: 0, hasBucket: false, elapsedMs: 0, deaths: 0, ...data };
+    this.finished = false;
+    this.santa = undefined;
+    this.finishZone = undefined;
   }
 
   create(): void {
@@ -18,8 +59,8 @@ export class GameScene extends Phaser.Scene {
 
     const map = this.make.tilemap({ data: this.level.tiles, tileWidth: TILE, tileHeight: TILE });
     const tileset = map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
-    const layer = map.createLayer(0, tileset, 0, 0)!;
-    layer.setCollisionByExclusion([-1]);
+    this.ground = map.createLayer(0, tileset, 0, 0)!;
+    this.ground.setCollisionByExclusion([-1]);
 
     for (const label of this.level.labels) {
       this.add.text(label.tileX * TILE, label.tileY * TILE, label.text, {
@@ -33,9 +74,20 @@ export class GameScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, widthPx, heightPx);
     this.physics.world.checkCollision.down = false;
 
-    const start = this.spawnPoint(0);
-    this.player = new Snowman(this, start.x, start.y);
-    this.physics.add.collider(this.player, layer);
+    this.coals = this.add.group();
+    this.campfires = this.add.group();
+    this.buckets = this.add.group();
+    this.snowballs = this.add.group();
+    this.level.entities.forEach((entity) => this.spawnEntity(entity));
+
+    const start = this.spawnPoint(this.run.checkpoint);
+    this.player = new Snowman(this, start.x, start.y, this.run.hasBucket);
+    this.player.setDepth(10);
+    this.player.on(SnowmanEvent.Throw, this.throwSnowball, this);
+    this.player.once(SnowmanEvent.Died, this.restartFromCheckpoint, this);
+
+    this.createEffects();
+    this.createCollisions();
 
     const camera = this.cameras.main;
     camera.setBounds(0, 0, widthPx, heightPx);
@@ -43,23 +95,36 @@ export class GameScene extends Phaser.Scene {
     camera.setDeadzone(80, 60);
 
     this.createHud();
-    this.bindDebugKeys();
+    this.bindKeys();
   }
 
   update(_time: number, delta: number): void {
     this.player.tick(delta);
+    this.coals.getChildren().forEach((coal) => (coal as Coal).tick());
 
-    // Упал в яму — возвращаем к началу текущего участка.
-    if (this.player.y > this.level.height * TILE + 100) {
-      const spawn = this.spawnPoint(this.currentCheckpoint());
-      this.player.respawn(spawn.x, spawn.y);
+    if (this.finished || this.player.isDead) return;
+
+    this.run.elapsedMs += delta;
+    this.updateStatus();
+
+    const reached = this.currentCheckpoint();
+    if (reached > this.run.checkpoint) {
+      this.run.checkpoint = reached;
+      this.run.hasBucket = this.player.hasBucket;
     }
+
+    if (this.player.y > this.level.height * TILE + 100) this.player.die('fall');
   }
 
-  /** Точка появления: ступни на поверхности земли по центру клетки. */
+  // --- Уровень ---
+
+  /** Точка в мире, где объект стоит ступнями на опоре. */
+  private standPoint(tileX: number, height = 0): { x: number; y: number } {
+    return { x: tileX * TILE + TILE / 2, y: (this.level.groundRow - height) * TILE };
+  }
+
   private spawnPoint(checkpointIndex: number): { x: number; y: number } {
-    const checkpoint = this.level.checkpoints[checkpointIndex];
-    return { x: checkpoint.tileX * TILE + TILE / 2, y: this.level.groundRow * TILE };
+    return this.standPoint(this.level.checkpoints[checkpointIndex].tileX);
   }
 
   /** Последний участок, начало которого герой уже прошёл. */
@@ -70,6 +135,177 @@ export class GameScene extends Phaser.Scene {
     });
     return index;
   }
+
+  private spawnEntity(entity: LevelEntity): void {
+    const { x, y } = this.standPoint(entity.tileX, entity.height);
+
+    switch (entity.kind) {
+      case 'coal':
+        this.coals.add(new Coal(this, x, y, this.ground));
+        break;
+      case 'campfire':
+        this.campfires.add(new Campfire(this, x, y));
+        break;
+      case 'bucket': {
+        const bucket = this.physics.add.staticImage(x, y - TILE / 2 - 4, 'bucket');
+        this.buckets.add(bucket);
+        // Покачивается, чтобы было видно, что это предмет, а не декорация.
+        this.tweens.add({ targets: bucket, y: bucket.y - 6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        break;
+      }
+      case 'santa': {
+        this.santa = this.add.image(x, y, 'santa').setOrigin(0.5, 1);
+        // Зона начинается за две клетки до Санты, чтобы герой остановился перед ним,
+        // и тянется на всю высоту уровня, чтобы финиш нельзя было перепрыгнуть.
+        const levelHeight = this.level.height * TILE;
+        this.finishZone = this.add.zone(x - TILE, levelHeight / 2, TILE * 2, levelHeight);
+        this.physics.add.existing(this.finishZone, true);
+        break;
+      }
+    }
+  }
+
+  // --- Столкновения ---
+
+  private createCollisions(): void {
+    const physics = this.physics;
+
+    physics.add.collider(this.player, this.ground);
+    physics.add.collider(this.coals, this.ground);
+    physics.add.collider(this.snowballs, this.ground, (ball) => this.burstSnowball(ball as Snowball));
+
+    physics.add.overlap(this.player, this.coals, (_player, coal) => this.touchCoal(coal as Coal));
+    physics.add.overlap(this.player, this.campfires, () => this.player.die('melt'));
+    physics.add.overlap(this.player, this.buckets, (_player, bucket) => {
+      (bucket as Phaser.GameObjects.Image).destroy();
+      this.player.giveBucket();
+    });
+
+    physics.add.overlap(this.snowballs, this.coals, (ball, coal) => {
+      const snowball = ball as Snowball;
+      const target = coal as Coal;
+      if (!snowball.active || !target.isAlive) return;
+      this.extinguishCoal(target);
+      this.burstSnowball(snowball);
+    });
+    // Костёр снежком не погасить: снежок просто тает.
+    physics.add.overlap(this.snowballs, this.campfires, (ball) => this.burstSnowball(ball as Snowball));
+
+    if (this.finishZone) physics.add.overlap(this.player, this.finishZone, this.finish, undefined, this);
+  }
+
+  /** Герой коснулся уголька: сверху — гасит его, иначе тает сам. */
+  private touchCoal(coal: Coal): void {
+    if (this.player.isDead || !coal.isAlive) return;
+
+    const body = this.player.body;
+    // Где были ступни героя до этого шага физики: при быстром падении он успевает
+    // «провалиться» в уголёк, и по текущему положению прыжок сверху не распознать.
+    const previousBottom = body.prev.y + body.height;
+    const fromAbove = body.velocity.y > 0 && previousBottom <= coal.body.top + 8;
+
+    if (fromAbove) {
+      this.extinguishCoal(coal);
+      this.player.bounce();
+    } else {
+      this.player.die('melt');
+    }
+  }
+
+  private extinguishCoal(coal: Coal): void {
+    this.smokePuff.explode(8, coal.x, coal.y - 12);
+    coal.extinguish();
+  }
+
+  // --- Снежки ---
+
+  private throwSnowball(x: number, y: number, direction: number): void {
+    if (this.snowballs.countActive() >= SNOWBALL.maxAlive) return;
+    this.snowballs.add(new Snowball(this, x, y, direction));
+  }
+
+  private burstSnowball(ball: Snowball): void {
+    if (!ball.active) return;
+    this.snowPuff.explode(6, ball.x, ball.y);
+    ball.destroy();
+  }
+
+  private createEffects(): void {
+    this.snowPuff = this.add.particles(0, 0, 'pixel', {
+      speed: { min: 40, max: 140 },
+      lifespan: 320,
+      gravityY: 500,
+      scale: 2,
+      alpha: { start: 1, end: 0 },
+      emitting: false,
+    });
+    this.smokePuff = this.add.particles(0, 0, 'pixel', {
+      tint: 0x9aa0ad,
+      speed: { min: 20, max: 70 },
+      angle: { min: 200, max: 340 },
+      lifespan: 500,
+      gravityY: -120,
+      scale: 3,
+      alpha: { start: 0.9, end: 0 },
+      emitting: false,
+    });
+  }
+
+  // --- Гибель и финиш ---
+
+  private restartFromCheckpoint(): void {
+    this.scene.restart({ ...this.run, deaths: this.run.deaths + 1 } satisfies RunState);
+  }
+
+  /** Герой дошёл до Санты: отдаёт письмо, игра показывает итог. */
+  private finish(): void {
+    if (this.finished || this.player.isDead || !this.santa) return;
+    this.finished = true;
+    this.player.freeze();
+
+    const letter = this.add.image(this.player.x, this.player.y - 30, 'letter').setDepth(20);
+    this.tweens.add({
+      targets: letter,
+      x: this.santa.x,
+      y: this.santa.y - 20,
+      duration: 700,
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        letter.destroy();
+        this.showWinScreen();
+      },
+    });
+  }
+
+  private showWinScreen(): void {
+    this.add
+      .rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x0b1220, 0.75)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(HUD_DEPTH + 1);
+
+    const lines = [
+      'Письмо доставлено!',
+      'С Новым годом!',
+      '',
+      `Время: ${formatTime(this.run.elapsedMs)}   Растаял раз: ${this.run.deaths}`,
+      '',
+      'R — сыграть ещё раз',
+    ];
+    this.add
+      .text(GAME_WIDTH / 2, GAME_HEIGHT / 2, lines.join('\n'), {
+        fontFamily: 'monospace',
+        fontSize: '28px',
+        color: '#ffffff',
+        align: 'center',
+        lineSpacing: 8,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(HUD_DEPTH + 2);
+  }
+
+  // --- Интерфейс и клавиши ---
 
   /**
    * Высота и длина полного прыжка с разбега в клетках — ориентир для дизайна уровня.
@@ -92,35 +328,61 @@ export class GameScene extends Phaser.Scene {
 
   private createHud(): void {
     const jump = this.jumpMetrics();
-    const sections = this.level.checkpoints.map((c, i) => `${i + 1} — ${c.name}`).join(', ');
+    const sections = this.level.checkpoints.map((c, i) => `${i + 1} ${c.name}`).join(' · ');
     const lines = [
-      '←/→ или A/D — бег, пробел/↑/W — прыжок (дольше держишь — выше)',
-      `Участки: ${sections}.  H — хитбоксы`,
-      `Прыжок: высота ${jump.height.toFixed(1)} кл., длина ${jump.length.toFixed(1)} кл.`,
+      '←/→ или A/D — бег · пробел/↑/W — прыжок · X — снежок (нужно ведро) · R — заново',
+      `Участки: ${sections}`,
+      `H — хитбоксы · прыжок: высота ${jump.height.toFixed(1)} кл., длина ${jump.length.toFixed(1)} кл.`,
     ];
 
     this.add
       .text(12, 10, lines.join('\n'), {
         fontFamily: 'monospace',
-        fontSize: '14px',
+        fontSize: '13px',
         color: '#ffffff',
         backgroundColor: '#0b122099',
         padding: { x: 8, y: 6 },
         wordWrap: { width: GAME_WIDTH - 24 },
       })
       .setScrollFactor(0)
-      .setDepth(100);
+      .setDepth(HUD_DEPTH);
+
+    this.statusText = this.add
+      .text(GAME_WIDTH - 12, GAME_HEIGHT - 12, '', {
+        fontFamily: 'monospace',
+        fontSize: '16px',
+        color: '#ffffff',
+        backgroundColor: '#0b122099',
+        padding: { x: 8, y: 6 },
+      })
+      .setOrigin(1, 1)
+      .setScrollFactor(0)
+      .setDepth(HUD_DEPTH);
+    this.updateStatus();
   }
 
-  private bindDebugKeys(): void {
+  private updateStatus(): void {
+    const parts = [`Время ${formatTime(this.run.elapsedMs)}`, `Растаял раз: ${this.run.deaths}`];
+    if (this.player.hasBucket) parts.push('Ведро: есть');
+    const status = parts.join(' · ');
+    if (this.statusText.text !== status) this.statusText.setText(status);
+  }
+
+  private bindKeys(): void {
     const keyboard = this.input.keyboard!;
 
-    // Цифры переносят к началу участка.
+    // R — начать уровень с самого начала.
+    keyboard.on('keydown-R', () => this.scene.restart({}));
+
+    // Цифры переносят к началу участка (отладка).
     const digits = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'];
     this.level.checkpoints.forEach((_, i) => {
       keyboard.on(`keydown-${digits[i]}`, () => {
+        if (this.finished || this.player.isDead) return;
         const spawn = this.spawnPoint(i);
         this.player.respawn(spawn.x, spawn.y);
+        this.run.checkpoint = i;
+        this.run.hasBucket = this.player.hasBucket;
       });
     });
 

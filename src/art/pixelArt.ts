@@ -28,7 +28,7 @@ function validate(key: string, sprite: PixelSprite): void {
 
 /**
  * Создаёт текстуру из одного или нескольких спрайтов одинакового размера,
- * выложенных в ряд слева направо (так получается тайлсет).
+ * выложенных в ряд слева направо: так получаются тайлсет и кадры анимации.
  */
 export function createPixelTexture(
   scene: Phaser.Scene,
@@ -52,6 +52,11 @@ export function createPixelTexture(
       });
     });
   });
+
+  // Несколько спрайтов в одной текстуре — это кадры анимации с номерами 0, 1, 2…
+  if (sprites.length > 1) {
+    sprites.forEach((_, index) => texture.add(index, 0, index * cellWidth, 0, cellWidth, cellHeight));
+  }
 
   texture.refresh();
 }

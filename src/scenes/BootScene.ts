@@ -1,9 +1,20 @@
 import * as Phaser from 'phaser';
 import { createPixelTexture } from '../art/pixelArt';
-import { SNOWMAN, TILESET } from '../art/placeholders';
+import {
+  BUCKET,
+  CAMPFIRE,
+  COAL,
+  LETTER,
+  PIXEL,
+  SANTA,
+  SNOWBALL,
+  SNOWMAN,
+  SNOWMAN_WITH_BUCKET,
+  TILESET,
+} from '../art/placeholders';
 
 /**
- * Готовит текстуры до старта игры. Сейчас это временная графика из кода;
+ * Готовит текстуры и анимации до старта игры. Сейчас это временная графика из кода;
  * когда появятся настоящие спрайты, здесь будет их загрузка под теми же ключами.
  */
 export class BootScene extends Phaser.Scene {
@@ -14,6 +25,28 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     createPixelTexture(this, 'tiles', TILESET);
     createPixelTexture(this, 'snowman', [SNOWMAN]);
+    createPixelTexture(this, 'snowman-bucket', [SNOWMAN_WITH_BUCKET]);
+    createPixelTexture(this, 'bucket', [BUCKET]);
+    createPixelTexture(this, 'snowball', [SNOWBALL]);
+    createPixelTexture(this, 'pixel', [PIXEL]);
+    createPixelTexture(this, 'letter', [LETTER]);
+    createPixelTexture(this, 'santa', [SANTA]);
+    createPixelTexture(this, 'coal', COAL);
+    createPixelTexture(this, 'campfire', CAMPFIRE);
+
+    this.anims.create({
+      key: 'coal-walk',
+      frames: this.anims.generateFrameNumbers('coal', { start: 0, end: COAL.length - 1 }),
+      frameRate: 6,
+      repeat: -1,
+    });
+    this.anims.create({
+      key: 'campfire-burn',
+      frames: this.anims.generateFrameNumbers('campfire', { start: 0, end: CAMPFIRE.length - 1 }),
+      frameRate: 9,
+      repeat: -1,
+    });
+
     this.scene.start('Game');
   }
 }

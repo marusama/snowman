@@ -17,6 +17,15 @@ export interface Checkpoint {
   name: string;
 }
 
+export type EntityKind = 'coal' | 'campfire' | 'bucket' | 'santa';
+
+export interface LevelEntity {
+  kind: EntityKind;
+  tileX: number;
+  /** На сколько клеток выше земли находится опора, на которой стоит объект. */
+  height: number;
+}
+
 export interface LevelData {
   tiles: number[][];
   width: number;
@@ -25,20 +34,22 @@ export interface LevelData {
   groundRow: number;
   checkpoints: Checkpoint[];
   labels: LevelLabel[];
+  entities: LevelEntity[];
 }
 
-const WIDTH = 130;
+const WIDTH = 204;
 const HEIGHT = 17;
 const GROUND_ROW = 15;
 
 /**
- * Тестовая площадка для настройки прыжка: ступени разной высоты, ямы разной
- * ширины и висящие платформы. Позже её заменит карта из Tiled.
+ * Тестовая площадка: участки для настройки прыжка и для проверки каждой механики
+ * по отдельности. Позже её заменит карта из Tiled.
  */
 export function buildTestLevel(): LevelData {
   const tiles = Array.from({ length: HEIGHT }, () => new Array<number>(WIDTH).fill(Tile.Empty));
   const labels: LevelLabel[] = [];
   const checkpoints: Checkpoint[] = [];
+  const entities: LevelEntity[] = [];
 
   const ground = (fromX: number, toX: number) => {
     for (let x = fromX; x <= toX; x++) {
@@ -60,6 +71,8 @@ export function buildTestLevel(): LevelData {
   };
 
   const label = (tileX: number, tileY: number, text: string) => labels.push({ tileX, tileY, text });
+
+  const entity = (kind: EntityKind, tileX: number, height = 0) => entities.push({ kind, tileX, height });
 
   // 1. Старт: ровная площадка для разбега.
   ground(0, 47);
@@ -95,5 +108,40 @@ export function buildTestLevel(): LevelData {
   label(118, 10, 'Низкий потолок');
   platform(118, 6, 3);
 
-  return { tiles, width: WIDTH, height: HEIGHT, groundRow: GROUND_ROW, checkpoints, labels };
+  // 5. Угольки: двое в загоне между кирпичами и один на платформе.
+  checkpoints.push({ tileX: 128, name: 'Угольки' });
+  label(130, 9, 'Угольки: прыгай сверху');
+  pillar(131, 1, 1);
+  entity('coal', 135);
+  entity('coal', 139);
+  pillar(142, 1, 1);
+  platform(145, 5, 3);
+  entity('coal', 147, 3);
+
+  // 6. Ведро и мишени для снежков.
+  checkpoints.push({ tileX: 152, name: 'Ведро' });
+  label(153, 9, 'Ведро: X — бросить снежок');
+  entity('bucket', 155);
+  pillar(159, 1, 1);
+  entity('coal', 162);
+  entity('coal', 165);
+  entity('coal', 168);
+  pillar(171, 1, 1);
+
+  // 7. Костры: один, два и три подряд.
+  checkpoints.push({ tileX: 174, name: 'Костры' });
+  label(175, 9, 'Костры: только перепрыгивать');
+  entity('campfire', 178);
+  entity('campfire', 183);
+  entity('campfire', 184);
+  entity('campfire', 189);
+  entity('campfire', 190);
+  entity('campfire', 191);
+
+  // 8. Финиш.
+  checkpoints.push({ tileX: 195, name: 'Финиш' });
+  label(196, 9, 'Санта ждёт письмо');
+  entity('santa', 200);
+
+  return { tiles, width: WIDTH, height: HEIGHT, groundRow: GROUND_ROW, checkpoints, labels, entities };
 }

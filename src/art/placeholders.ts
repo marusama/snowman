@@ -45,6 +45,217 @@ export const SNOWMAN: PixelSprite = {
   ],
 };
 
+/** Заменяет отдельные ряды спрайта — так удобно делать вариации и кадры анимации. */
+function withRows(rows: string[], changes: Record<number, string>): string[] {
+  return rows.map((row, y) => changes[y] ?? row);
+}
+
+const BUCKET_PALETTE: Palette = {
+  N: 0x5a6478, // тёмный металл
+  M: 0x8d99ae, // металл
+  L: 0xbfc8d6, // блик
+};
+
+/** Снеговик с ведром на голове. */
+export const SNOWMAN_WITH_BUCKET: PixelSprite = {
+  palette: { ...SNOWMAN_PALETTE, ...BUCKET_PALETTE },
+  rows: withRows(SNOWMAN.rows, {
+    0: '.....NLLMMN.....',
+    1: '....NLLMMMMN....',
+    2: '...NNNNNNNNNN...',
+  }),
+};
+
+/** Ведро, лежащее на уровне. */
+export const BUCKET: PixelSprite = {
+  palette: BUCKET_PALETTE,
+  rows: [
+    '................',
+    '................',
+    '.....NNNNNN.....',
+    '...NN......NN...',
+    '..N..........N..',
+    '..NNNNNNNNNNNN..',
+    '..NLLMMMMMMMMN..',
+    '..NLLMMMMMMMMN..',
+    '...NLLMMMMMMN...',
+    '...NLLMMMMMMN...',
+    '...NLLMMMMMMN...',
+    '....NLLMMMMN....',
+    '....NLLMMMMN....',
+    '....NLLMMMMN....',
+    '....NNNNNNNN....',
+    '................',
+  ],
+};
+
+export const SNOWBALL: PixelSprite = {
+  palette: { W: 0xffffff, S: 0xcfe3f5 },
+  rows: ['.WW.', 'WWWW', 'WWSW', '.SS.'],
+};
+
+/** Один белый пиксель для частиц. */
+export const PIXEL: PixelSprite = {
+  palette: { W: 0xffffff },
+  rows: ['W'],
+};
+
+/** Письмо Санте. */
+export const LETTER: PixelSprite = {
+  palette: { O: 0x9aa5b8, W: 0xffffff, R: 0xd62839 },
+  rows: ['OOOOOOOO', 'OWOWWOWO', 'OWWOOWWO', 'OWWRRWWO', 'OWWWWWWO', 'OOOOOOOO'],
+};
+
+const COAL_ROWS = [
+  '................',
+  '.......Y........',
+  '......YOY.......',
+  '....KKOOOKKK....',
+  '...KDDKOKDDDK...',
+  '..KDDDDKDDDDDK..',
+  '..KDWWDDDWWDDK..',
+  '.KDDWPDDDWPDDDK.',
+  '.KDDDDDDDDDDDDK.',
+  '.KDODDDDDDDDODK.',
+  '.KDOODDKKDDOODK.',
+  '.KDDODDDDDDODDK.',
+  '..KDDDDDDDDDDK..',
+  '...KKDDDDDDKK...',
+  '....KKKKKKKK....',
+  '...KK......KK...',
+];
+
+const COAL_PALETTE: Palette = {
+  K: 0x2b2330, // контур
+  D: 0x4a3b47, // уголь
+  O: 0xf77f00, // жар
+  Y: 0xffd166, // язычок пламени
+  W: 0xffffff, // белки глаз
+  P: 0x1b1b1b, // зрачки
+};
+
+/** Уголёк, два кадра ходьбы. Смотрит вправо. */
+export const COAL: PixelSprite[] = [
+  { palette: COAL_PALETTE, rows: COAL_ROWS },
+  {
+    palette: COAL_PALETTE,
+    rows: withRows(COAL_ROWS, {
+      1: '........Y.......',
+      2: '......OYO.......',
+      15: '....KK....KK....',
+    }),
+  },
+];
+
+const CAMPFIRE_PALETTE: Palette = {
+  R: 0xd62828, // край пламени
+  O: 0xf77f00,
+  Y: 0xfcbf49,
+  W: 0xfff3b0, // сердцевина
+  L: 0x6b4226, // полено
+  D: 0x432818, // тень полена
+};
+
+const CAMPFIRE_ROWS = [
+  '................',
+  '................',
+  '.......R........',
+  '......RR........',
+  '......ROR.......',
+  '.....ROOR..R....',
+  '....RROYOR.R....',
+  '....ROYYOORR....',
+  '...RROYYYOOR....',
+  '...ROYYWYYOR....',
+  '...ROYWWWYOR....',
+  '...ROYWWWYOR....',
+  '....ROYWYOR.....',
+  '..DLLLOYOLLLD...',
+  '.DLLDLLLLLDLLD..',
+  '..DDDDDDDDDDD...',
+];
+
+/** Костёр, четыре кадра: меняются только языки пламени, поленья на месте. */
+export const CAMPFIRE: PixelSprite[] = [
+  { palette: CAMPFIRE_PALETTE, rows: CAMPFIRE_ROWS },
+  {
+    palette: CAMPFIRE_PALETTE,
+    rows: withRows(CAMPFIRE_ROWS, {
+      2: '................',
+      3: '........R.......',
+      4: '.......RR.......',
+      5: '...R...ROR......',
+      6: '...R..ROYOR.....',
+      7: '...RRROYYOR.....',
+      8: '...ROOYYYORR....',
+    }),
+  },
+  {
+    palette: CAMPFIRE_PALETTE,
+    rows: withRows(CAMPFIRE_ROWS, {
+      0: '........Y.......',
+      2: '......R.........',
+      3: '......RR........',
+      4: '.....ROR........',
+      5: '.....ROOR.......',
+      6: '....ROOYOR......',
+      7: '...RROYYORR.....',
+      8: '...ROYYYYOR.....',
+    }),
+  },
+  {
+    palette: CAMPFIRE_PALETTE,
+    rows: withRows(CAMPFIRE_ROWS, {
+      1: '....Y...........',
+      2: '................',
+      3: '.........R......',
+      4: '.....R..RR......',
+      5: '.....RR.ROR.....',
+      6: '....ROR.ROOR....',
+      7: '....ROORROYOR...',
+      8: '...RROYYOYYOR...',
+    }),
+  },
+];
+
+/** Санта стоит на финише и смотрит влево, навстречу герою. */
+export const SANTA: PixelSprite = {
+  palette: {
+    R: 0xd62839, // шуба
+    W: 0xffffff, // мех и борода
+    S: 0xf2c6a0, // лицо и руки
+    K: 0x1b1b1b, // глаза и сапоги
+    B: 0x2b2330, // ремень
+    Y: 0xfcbf49, // пряжка
+  },
+  rows: [
+    '..........WW....',
+    '.....RRRRRWW....',
+    '....RRRRRRR.....',
+    '...RRRRRRRRR....',
+    '...WWWWWWWWW....',
+    '...SSSSSSSSS....',
+    '...SKSSSKSSS....',
+    '..SSSSSSSSSS....',
+    '...WWWWWWWWW....',
+    '...WWWWWWWWW....',
+    '..RRWWWWWWWRR...',
+    '.RRRRWWWWWRRRR..',
+    '.RRRRRWWWRRRRR..',
+    '.RRRRRRRRRRRRR..',
+    'WWRRRRRRRRRRRWW.',
+    'SSBBBBBYYBBBBSS.',
+    '..RRRRRRRRRRR...',
+    '..RRRRRRRRRRR...',
+    '..WWWWWWWWWWW...',
+    '...RRRR.RRRR....',
+    '...RRRR.RRRR....',
+    '...RRRR.RRRR....',
+    '..KKKKK.KKKKK...',
+    '..KKKKK.KKKKK...',
+  ],
+};
+
 const GROUND_PALETTE: Palette = {
   W: 0xffffff, // снег
   S: 0xcfe3f5, // тень под снегом

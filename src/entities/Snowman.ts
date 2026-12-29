@@ -1,12 +1,28 @@
 import * as Phaser from 'phaser';
-import { PLAYER } from '../config';
+import { ENEMY, PLAYER, SNOWBALL } from '../config';
 
 type Key = Phaser.Input.Keyboard.Key;
+
+/** Отчего погиб герой: растаял от жара или упал в яму. */
+export type DeathCause = 'melt' | 'fall';
+
+/** События, которые герой сообщает сцене. */
+export const SnowmanEvent = {
+  /** Брошен снежок: (x, y, direction). */
+  Throw: 'throw',
+  /** Анимация гибели закончилась, пора перезапускать участок. */
+  Died: 'died',
+} as const;
 
 /** Сдвигает `value` к `target` не больше чем на `maxDelta`. */
 function approach(value: number, target: number, maxDelta: number): number {
   if (value < target) return Math.min(value + maxDelta, target);
   return Math.max(value - maxDelta, target);
+}
+
+/** Нажата ли в этом кадре хотя бы одна из клавиш. Опрашивает все, чтобы сбросить их флаги. */
+function anyJustDown(keys: Key[]): boolean {
+  return keys.map((key) => Phaser.Input.Keyboard.JustDown(key)).includes(true);
 }
 
 export class Snowman extends Phaser.Physics.Arcade.Sprite {
@@ -15,6 +31,7 @@ export class Snowman extends Phaser.Physics.Arcade.Sprite {
   private readonly leftKeys: Key[];
   private readonly rightKeys: Key[];
   private readonly jumpKeys: Key[];
+  private readonly throwKeys: Key[];
 
   /** Сколько мс ещё разрешён прыжок после схода с опоры. */
   private coyoteLeft = 0;
@@ -22,8 +39,15 @@ export class Snowman extends Phaser.Physics.Arcade.Sprite {
   private bufferLeft = 0;
   /** Идёт взлёт, который можно укоротить, отпустив кнопку. */
   private rising = false;
+  /** Куда смотрит герой: 1 — вправо, -1 — влево. */
+  private facing = 1;
+  private throwCooldownLeft = 0;
+  private bucket = false;
+  private dead = false;
+  /** Управление отключено (финиш), но герой ещё подчиняется физике. */
+  private frozen = false;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(scene: Phaser.Scene, x: number, y: number, hasBucket = false) {
     super(scene, x, y, 'snowman');
     scene.add.existing(this);
     scene.physics.add.existing(this);
@@ -34,22 +58,81 @@ export class Snowman extends Phaser.Physics.Arcade.Sprite {
     this.body.setSize(24, 42).setOffset(4, 6);
     this.body.setMaxVelocityY(PLAYER.maxFallSpeed);
     this.setCollideWorldBounds(true);
+    if (hasBucket) this.giveBucket();
 
     const keyboard = scene.input.keyboard!;
     const codes = Phaser.Input.Keyboard.KeyCodes;
     this.leftKeys = [keyboard.addKey(codes.LEFT), keyboard.addKey(codes.A)];
     this.rightKeys = [keyboard.addKey(codes.RIGHT), keyboard.addKey(codes.D)];
     this.jumpKeys = [keyboard.addKey(codes.SPACE), keyboard.addKey(codes.UP), keyboard.addKey(codes.W)];
+    this.throwKeys = [keyboard.addKey(codes.X), keyboard.addKey(codes.J)];
+  }
+
+  get hasBucket(): boolean {
+    return this.bucket;
+  }
+
+  get isDead(): boolean {
+    return this.dead;
   }
 
   /** Вызывается сценой каждый кадр. */
   tick(deltaMs: number): void {
+    if (this.dead) return;
     const dt = deltaMs / 1000;
     const body = this.body;
-    const onGround = body.blocked.down;
 
+    if (this.frozen) {
+      body.velocity.x = approach(body.velocity.x, 0, PLAYER.groundDecel * dt);
+      return;
+    }
+
+    const onGround = body.blocked.down;
     this.updateRun(dt, onGround);
     this.updateJump(deltaMs, onGround);
+    this.updateThrow(deltaMs);
+  }
+
+  /** Надевает ведро: с ним герой умеет кидать снежки. */
+  giveBucket(): void {
+    this.bucket = true;
+    this.setTexture('snowman-bucket');
+  }
+
+  /** Отскок после прыжка на врага. С зажатым прыжком — выше. */
+  bounce(): void {
+    const jumpHeld = this.jumpKeys.some((key) => key.isDown);
+    this.body.velocity.y = -(jumpHeld ? ENEMY.stompBounceHigh : ENEMY.stompBounce);
+    this.rising = jumpHeld;
+  }
+
+  /** Гибель героя. По окончании анимации приходит событие `SnowmanEvent.Died`. */
+  die(cause: DeathCause): void {
+    if (this.dead) return;
+    this.dead = true;
+    this.body.enable = false;
+
+    if (cause === 'fall') {
+      this.scene.time.delayedCall(350, () => this.emit(SnowmanEvent.Died));
+      return;
+    }
+
+    // Тает: оседает в лужу.
+    this.setTint(0xbfe6ff);
+    this.scene.tweens.add({
+      targets: this,
+      scaleX: 1.5,
+      scaleY: 0.12,
+      alpha: 0.75,
+      duration: 650,
+      ease: 'Quad.easeIn',
+      onComplete: () => this.emit(SnowmanEvent.Died),
+    });
+  }
+
+  /** Отключает управление: герой останавливается и больше не слушает клавиши. */
+  freeze(): void {
+    this.frozen = true;
   }
 
   /** Ставит героя ступнями в точку и гасит движение. */
@@ -75,16 +158,17 @@ export class Snowman extends Phaser.Physics.Arcade.Sprite {
     }
 
     body.velocity.x = approach(body.velocity.x, direction * PLAYER.runSpeed, rate * dt);
-    if (direction !== 0) this.setFlipX(direction < 0);
+    if (direction !== 0) {
+      this.facing = direction;
+      this.setFlipX(direction < 0);
+    }
   }
 
   private updateJump(deltaMs: number, onGround: boolean): void {
     const body = this.body;
 
     this.coyoteLeft = onGround ? PLAYER.coyoteMs : Math.max(0, this.coyoteLeft - deltaMs);
-
-    const pressed = this.jumpKeys.some((k) => Phaser.Input.Keyboard.JustDown(k));
-    this.bufferLeft = pressed ? PLAYER.jumpBufferMs : Math.max(0, this.bufferLeft - deltaMs);
+    this.bufferLeft = anyJustDown(this.jumpKeys) ? PLAYER.jumpBufferMs : Math.max(0, this.bufferLeft - deltaMs);
 
     if (this.bufferLeft > 0 && this.coyoteLeft > 0) {
       body.velocity.y = -PLAYER.jumpSpeed;
@@ -103,5 +187,15 @@ export class Snowman extends Phaser.Physics.Arcade.Sprite {
         this.rising = false;
       }
     }
+  }
+
+  private updateThrow(deltaMs: number): void {
+    this.throwCooldownLeft = Math.max(0, this.throwCooldownLeft - deltaMs);
+    const pressed = anyJustDown(this.throwKeys);
+    if (!pressed || !this.bucket || this.throwCooldownLeft > 0) return;
+
+    this.throwCooldownLeft = SNOWBALL.cooldownMs;
+    // Снежок вылетает на уровне груди, чуть впереди героя.
+    this.emit(SnowmanEvent.Throw, this.x + this.facing * 14, this.y - 28, this.facing);
   }
 }
