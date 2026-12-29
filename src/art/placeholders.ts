@@ -218,6 +218,55 @@ export const CAMPFIRE: PixelSprite[] = [
   },
 ];
 
+const LANTERN_ROWS = [
+  '................',
+  '......DDDD......',
+  '.....DDDDDD.....',
+  '.....DGGGGD.....',
+  '.....DGGGGD.....',
+  '.....DGGGGD.....',
+  '.....DGGGGD.....',
+  '.....DDDDDD.....',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.......PP.......',
+  '.....PPPPPP.....',
+];
+
+const LANTERN_PALETTE: Palette = {
+  D: 0x2b2330, // корпус
+  G: 0x3d4d66, // тёмное стекло
+  P: 0x5a6478, // столб
+  Y: 0xfcbf49, // свет
+  W: 0xfff3b0, // пламя
+};
+
+/** Фонарь — контрольная точка. Два кадра: погашен и горит. */
+export const LANTERN: PixelSprite[] = [
+  { palette: LANTERN_PALETTE, rows: LANTERN_ROWS },
+  {
+    palette: LANTERN_PALETTE,
+    rows: withRows(LANTERN_ROWS, {
+      3: '.....DYYYYD.....',
+      4: '.....DYWWYD.....',
+      5: '.....DYWWYD.....',
+      6: '.....DYYYYD.....',
+    }),
+  },
+];
+
 /** Санта стоит на финише и смотрит влево, навстречу герою. */
 export const SANTA: PixelSprite = {
   palette: {

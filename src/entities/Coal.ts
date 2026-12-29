@@ -1,5 +1,8 @@
 import * as Phaser from 'phaser';
-import { ENEMY } from '../config';
+import { ENEMY, TILE } from '../config';
+
+/** На каком расстоянии за краем экрана уголёк просыпается, px. */
+const WAKE_MARGIN = TILE * 2;
 
 /**
  * Уголёк — подвижный враг. Ходит туда-сюда, разворачивается у стен, на краю опоры
@@ -13,6 +16,11 @@ export class Coal extends Phaser.Physics.Arcade.Sprite {
   private alive = true;
   /** Уголёк летит после выброса из костра и ещё не приземлился. */
   private airborne = false;
+  /**
+   * Уголёк стоит на месте, пока не попадёт в поле зрения. Поэтому каждая встреча
+   * с ним начинается одинаково, а не зависит от того, сколько игрок шёл до него.
+   */
+  private awake = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -33,10 +41,16 @@ export class Coal extends Phaser.Physics.Arcade.Sprite {
     return this.alive;
   }
 
-  /** Вызывается сценой каждый кадр. */
-  tick(): void {
+  /** Вызывается сценой каждый кадр. `view` — видимая камерой часть мира. */
+  tick(view: Phaser.Geom.Rectangle): void {
     if (!this.alive) return;
     const body = this.body;
+
+    if (!this.awake) {
+      // Просыпается чуть раньше, чем покажется на экране.
+      if (this.x > view.left - WAKE_MARGIN && this.x < view.right + WAKE_MARGIN) this.awake = true;
+      else return;
+    }
 
     if (this.airborne && body.blocked.down && body.velocity.y >= 0) this.airborne = false;
 
@@ -53,6 +67,7 @@ export class Coal extends Phaser.Physics.Arcade.Sprite {
   launch(direction: number): void {
     this.direction = direction;
     this.airborne = true;
+    this.awake = true;
     this.body.setVelocity(direction * ENEMY.popSpeedX, -ENEMY.popSpeedY);
   }
 

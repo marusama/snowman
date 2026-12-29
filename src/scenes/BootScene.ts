@@ -4,6 +4,7 @@ import {
   BUCKET,
   CAMPFIRE,
   COAL,
+  LANTERN,
   LETTER,
   PIXEL,
   SANTA,
@@ -33,6 +34,7 @@ export class BootScene extends Phaser.Scene {
     createPixelTexture(this, 'santa', [SANTA]);
     createPixelTexture(this, 'coal', COAL);
     createPixelTexture(this, 'campfire', CAMPFIRE);
+    createPixelTexture(this, 'lantern', LANTERN);
 
     this.anims.create({
       key: 'coal-walk',
