@@ -31,6 +31,8 @@ export class GameScene extends Phaser.Scene {
   private player!: Snowman;
   private coals!: Phaser.GameObjects.Group;
   private campfires!: Phaser.GameObjects.Group;
+  /** Зоны, попадание снежка в которые считается попаданием в костёр. */
+  private campfireTargets!: Phaser.GameObjects.Group;
   private buckets!: Phaser.GameObjects.Group;
   private snowballs!: Phaser.GameObjects.Group;
   private santa?: Phaser.GameObjects.Image;
@@ -76,6 +78,7 @@ export class GameScene extends Phaser.Scene {
 
     this.coals = this.add.group();
     this.campfires = this.add.group();
+    this.campfireTargets = this.add.group();
     this.buckets = this.add.group();
     this.snowballs = this.add.group();
     this.level.entities.forEach((entity) => this.spawnEntity(entity));
@@ -100,7 +103,7 @@ export class GameScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     this.player.tick(delta);
-    this.coals.getChildren().forEach((coal) => (coal as Coal).tick());
+    this.updateCoals();
 
     if (this.finished || this.player.isDead) return;
 
@@ -114,6 +117,16 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.player.y > this.level.height * TILE + 100) this.player.die('fall');
+  }
+
+  private updateCoals(): void {
+    const abyss = this.level.height * TILE + 200;
+    // Копия списка: упавшие в яму угольки удаляются прямо во время обхода.
+    for (const child of [...this.coals.getChildren()]) {
+      const coal = child as Coal;
+      if (coal.y > abyss) coal.destroy();
+      else coal.tick();
+    }
   }
 
   // --- Уровень ---
@@ -143,9 +156,12 @@ export class GameScene extends Phaser.Scene {
       case 'coal':
         this.coals.add(new Coal(this, x, y, this.ground));
         break;
-      case 'campfire':
-        this.campfires.add(new Campfire(this, x, y));
+      case 'campfire': {
+        const campfire = new Campfire(this, x, y);
+        this.campfires.add(campfire);
+        this.campfireTargets.add(campfire.snowballTarget);
         break;
+      }
       case 'bucket': {
         const bucket = this.physics.add.staticImage(x, y - TILE / 2 - 4, 'bucket');
         this.buckets.add(bucket);
@@ -172,6 +188,13 @@ export class GameScene extends Phaser.Scene {
 
     physics.add.collider(this.player, this.ground);
     physics.add.collider(this.coals, this.ground);
+    // Угольки не проходят друг сквозь друга: столкнувшись, расходятся в разные стороны.
+    physics.add.collider(this.coals, this.coals, (first, second) => {
+      const a = first as Coal;
+      const b = second as Coal;
+      a.turnAwayFrom(b.x);
+      b.turnAwayFrom(a.x);
+    });
     physics.add.collider(this.snowballs, this.ground, (ball) => this.burstSnowball(ball as Snowball));
 
     physics.add.overlap(this.player, this.coals, (_player, coal) => this.touchCoal(coal as Coal));
@@ -188,8 +211,13 @@ export class GameScene extends Phaser.Scene {
       this.extinguishCoal(target);
       this.burstSnowball(snowball);
     });
-    // Костёр снежком не погасить: снежок просто тает.
-    physics.add.overlap(this.snowballs, this.campfires, (ball) => this.burstSnowball(ball as Snowball));
+    // Костёр снежком не погасить: снежок тает, а из костра выскакивают угольки.
+    physics.add.overlap(this.snowballs, this.campfireTargets, (ball, target) => {
+      const snowball = ball as Snowball;
+      if (!snowball.active) return;
+      this.burstSnowball(snowball);
+      this.eruptCampfire((target as Phaser.GameObjects.Zone).getData('campfire') as Campfire);
+    });
 
     if (this.finishZone) physics.add.overlap(this.player, this.finishZone, this.finish, undefined, this);
   }
@@ -209,6 +237,19 @@ export class GameScene extends Phaser.Scene {
       this.player.bounce();
     } else {
       this.player.die('melt');
+    }
+  }
+
+  /** Из костра, в который попал снежок, выскакивают два уголька: влево и вправо. */
+  private eruptCampfire(fire: Campfire): void {
+    if (!fire.erupt()) return;
+
+    this.smokePuff.explode(10, fire.x, fire.y - 16);
+    for (const direction of [-1, 1]) {
+      // Чуть раздвинуты, чтобы не появиться друг в друге.
+      const coal = new Coal(this, fire.x + direction * 12, fire.y, this.ground);
+      this.coals.add(coal);
+      coal.launch(direction);
     }
   }
 
